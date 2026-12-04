@@ -12,11 +12,18 @@ VERSION="1.9.0"
 TAG="v$VERSION"
 REPO="BertQLi/CostTag"
 APK="dist-apk/cost-tag-$VERSION.apk"
-NOTES="CHANGELOG.md"
+NOTES="../CHANGELOG.md"
+
+# token 优先级：环境变量 > 本地凭据文件（不在仓库内）
+TOKEN_FILE="${HOME}/.config/cost-tag/github-token"
+if [ -z "${GITHUB_TOKEN:-}" ] && [ -f "$TOKEN_FILE" ]; then
+  GITHUB_TOKEN=$(cat "$TOKEN_FILE")
+fi
 
 if [ -z "${GITHUB_TOKEN:-}" ]; then
   echo "❌ 需要 GITHUB_TOKEN" >&2
-  echo "   https://github.com/settings/tokens → 勾选 repo → 复制" >&2
+  echo "   设环境变量，或写入 $TOKEN_FILE（chmod 600）" >&2
+  echo "   https://github.com/settings/tokens → 勾选 repo" >&2
   exit 1
 fi
 
@@ -31,25 +38,19 @@ AUTH="Authorization: Bearer $GITHUB_TOKEN"
 echo "📦 版本 $VERSION"
 
 # ---------- 1. 创建（或复用）release ----------
-BODY=$(python3 -c "
-import json, re, sys
-text = open(sys.argv[1], encoding="utf-8").read()
-# 取 1.9.0 那一节
-m = re.search(r"## 1\.9\.0[^\n]*\n(.*?)(?=\n## |\Z)", text, re.S)
-body = m.group(1).strip() if m else "见 CHANGELOG.md"
-print(json.dumps({"tag_name": sys.argv[2], "name": sys.argv[2], "body": body, "draft": False, "prerelease": False}))
-" "$NOTES" "$TAG")
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+BODY=$(python3 "$SCRIPT_DIR/_release-notes.py" "$NOTES" "$TAG")
 
-echo "🏷️  创建 release $TAG…"
+echo "🏷️  创建 release ${TAG}…"
 RESP=$(curl -s -X POST "$API/releases" -H "$AUTH" -H "Accept: application/vnd.github+json" -d "$BODY")
 
-RELEASE_ID=$(echo "$RESP" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get("id",""))")
+RELEASE_ID=$(echo "$RESP" | python3 "$SCRIPT_DIR/_json-get.py" id)
 
 if [ -z "$RELEASE_ID" ]; then
   # 已存在则查出来
   echo "   release 可能已存在，查询中…"
   RESP=$(curl -s "$API/releases/tags/$TAG" -H "$AUTH")
-  RELEASE_ID=$(echo "$RESP" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get("id",""))")
+  RELEASE_ID=$(echo "$RESP" | python3 "$SCRIPT_DIR/_json-get.py" id)
 fi
 
 if [ -z "$RELEASE_ID" ]; then
@@ -69,7 +70,7 @@ UP=$(curl -s -X POST "$UPLOAD_URL" \
   -H "Content-Type: application/vnd.android.package-archive" \
   --data-binary "@$APK")
 
-URL=$(echo "$UP" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get("browser_download_url") or d.get("message",""))")
+URL=$(echo "$UP" | python3 "$SCRIPT_DIR/_json-get.py" browser_download_url)
 
 if echo "$URL" | grep -q "^https://"; then
   echo
