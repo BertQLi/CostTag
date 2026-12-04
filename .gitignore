@@ -1,0 +1,40 @@
+# 依赖
+node_modules/
+
+# 构建产物
+dist/
+app/dist/
+app/android/
+app/.sqljs-backup/
+
+# 编辑器
+.DS_Store
+.vscode/
+.idea/
+
+# 日志
+*.log
+npm-debug.log*
+
+# 临时文件
+*.tmp
+.cache/
+
+# 敏感：绝不提交真实账本
+# 真实导出包永远不要放进仓库 —— 这里只保留 app/dev-seed/ 下的合成样本
+*.local.jsonl
+!app/dev-seed/ledger.jsonl
+
+# 签名与密钥
+*.jks
+*.keystore
+keystore.properties
+android-env.sh
+.keystore-password
+
+# APK 产物
+dist-apk/
+
+# 测试产物
+shots/
+coverage/
